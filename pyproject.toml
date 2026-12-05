@@ -10,6 +10,7 @@ dependencies = [
     "psycopg>=3.3.1,<4",
     "pylast>=7.0.0,<8",
     "python-dateutil>=2.9.0.post0,<4",
+    "requests>=2.34.2",
     "tinytag>=2.2.0,<3",
     "waitress>=3.0.2,<4",
     "watchdog>=6.0.0,<8",

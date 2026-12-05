@@ -57,11 +57,18 @@ just run-command import_library
 
 ## Import scrobbles
 
-All LastFM credentials need to be injected via env vars beforehand.
+All LastFM and ListenBrainz credentials need to be injected via env vars beforehand.
 
-The final argument is always the target: `database` to import, or a file path/pattern
-to export the combined scrobbles. Earlier arguments are source files, glob patterns,
-or the single word `lastfm`.
+The final argument is always the target: `database` to import locally, `listenbrainz`
+to submit the scrobbles to the ListenBrainz API, or a file path/pattern to export the
+combined scrobbles. Earlier arguments are source files, glob patterns, or the single
+word `lastfm`.
+
+ListenBrainz submissions use `LISTENBRAINZ_API_TOKEN`. Scrobbles are submitted in
+batches (up to 1000 listens per request by default) with the same randomised delay
+between requests as the Last.fm export. Use `--listenbrainz-batch-size` and
+`--chunk-jitter` to tune the batching and delay, and `--listenbrainz-api-url` to
+target a different API endpoint.
 
 ```shell
 # import one export
@@ -75,6 +82,12 @@ just run-command import_scrobbles latest_scrobbles_*.json combined_scrobbles.jso
 
 # fetch directly from Last.fm
 just run-command import_scrobbles lastfm database
+
+# submit one export to ListenBrainz
+just run-command import_scrobbles latest_scrobbles_20261128.json listenbrainz
+
+# submit multiple exports to ListenBrainz in smaller batches
+just run-command import_scrobbles 'latest_scrobbles_*.json' listenbrainz --listenbrainz-batch-size 500
 ```
 
 ## Blackbox Testing
