@@ -5,12 +5,12 @@ import os
 
 from django.core.management import BaseCommand, CommandError
 
-from .base import Scrobble, ScrobbleEncoder, save_scrobble
+from .base import save_scrobble
 from .file import expand_scrobble_paths, load_from_file, save_scrobbles_to_file
-from .lastfm import load_from_lastfm, load_lastfm_scrobbles
+from .lastfm import load_from_lastfm
 from .listenbrainz import (
-    LISTENBRAINZ_API_URL,
     LISTENBRAINZ_MAX_LISTENS_PER_REQUEST,
+    load_from_listenbrainz,
     submit_scrobbles_to_listenbrainz,
 )
 
@@ -28,7 +28,7 @@ class Command(BaseCommand):
             nargs="+",
             help=(
                 "source(s) of the scrobbles to import: file paths, glob patterns, "
-                "or 'lastfm'"
+                "or 'lastfm'/'listenbrainz'"
             ),
         )
         parser.add_argument(
@@ -83,11 +83,10 @@ class Command(BaseCommand):
             help="API token for ListenBrainz",
         )
         parser.add_argument(
-            "--listenbrainz-api-url",
-            "--listenbrainz-url",
-            dest="listenbrainz_api_url",
-            default=os.environ.get("LISTENBRAINZ_API_URL", LISTENBRAINZ_API_URL),
-            help="Base URL for the ListenBrainz API",
+            "--listenbrainz-username",
+            dest="listenbrainz_username",
+            default=os.environ.get("LISTENBRAINZ_USERNAME"),
+            help="Username for loading scrobbles from ListenBrainz",
         )
         parser.add_argument(
             "--listenbrainz-batch-size",
@@ -117,18 +116,27 @@ class Command(BaseCommand):
         failed_scrobbles_file="failed_scrobbles_{dated}.json",
         log_level=logging.INFO,
         listenbrainz_api_token=None,
-        listenbrainz_api_url=LISTENBRAINZ_API_URL,
         listenbrainz_batch_size=LISTENBRAINZ_MAX_LISTENS_PER_REQUEST,
         listenbrainz_timeout=30,
         *args,
         **import_kwargs,
     ):
         logging.basicConfig(level=log_level)
+        named_sources = {"lastfm", "listenbrainz"}.intersection(source)
+        if named_sources and len(source) > 1:
+            raise CommandError(
+                f"{', '.join(sorted(named_sources))} cannot be combined with "
+                "scrobble files, glob patterns, or other sources"
+            )
+
         if source == ["lastfm"]:
             scrobbles = load_from_lastfm(**import_kwargs)
-        elif "lastfm" in source:
-            raise CommandError(
-                "'lastfm' cannot be combined with scrobble files or glob patterns"
+        elif source == ["listenbrainz"]:
+            scrobbles = load_from_listenbrainz(
+                listenbrainz_api_token=listenbrainz_api_token,
+                listenbrainz_batch_size=listenbrainz_batch_size,
+                listenbrainz_timeout=listenbrainz_timeout,
+                **import_kwargs,
             )
         else:
             scrobble_files = expand_scrobble_paths(source)
@@ -152,7 +160,6 @@ class Command(BaseCommand):
             failed_scrobbles = submit_scrobbles_to_listenbrainz(
                 scrobbles,
                 api_token=listenbrainz_api_token,
-                api_url=listenbrainz_api_url,
                 batch_size=listenbrainz_batch_size,
                 chunk_jitter=import_kwargs.get("chunk_jitter", 60),
                 timeout=listenbrainz_timeout,

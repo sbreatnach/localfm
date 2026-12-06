@@ -57,18 +57,18 @@ just run-command import_library
 
 ## Import scrobbles
 
-All LastFM and ListenBrainz credentials need to be injected via env vars beforehand.
+All required credentials need to be injected via env vars beforehand.
 
 The final argument is always the target: `database` to import locally, `listenbrainz`
 to submit the scrobbles to the ListenBrainz API, or a file path/pattern to export the
-combined scrobbles. Earlier arguments are source files, glob patterns, or the single
-word `lastfm`.
+combined scrobbles.
 
-ListenBrainz submissions use `LISTENBRAINZ_API_TOKEN`. Scrobbles are submitted in
-batches (up to 1000 listens per request by default) with the same randomised delay
-between requests as the Last.fm export. Use `--listenbrainz-batch-size` and
-`--chunk-jitter` to tune the batching and delay, and `--listenbrainz-api-url` to
-target a different API endpoint.
+Earlier arguments are the source of the scrobbles: file glob patterns, or `lastfm`/`listenbrainz`.
+
+Loading from Last.fm uses the `LASTFM_*` credentials. Loading from ListenBrainz
+uses `LISTENBRAINZ_USERNAME`; the optional `LISTENBRAINZ_API_TOKEN` is sent when
+available so private listens and submissions can be accessed.
+Use `--start-datetime`, and `--end-datetime` to control the range that is fetched.
 
 ```shell
 # import one export
@@ -82,6 +82,12 @@ just run-command import_scrobbles latest_scrobbles_*.json combined_scrobbles.jso
 
 # fetch directly from Last.fm
 just run-command import_scrobbles lastfm database
+
+# fetch directly from ListenBrainz (defaults to the last 24 hours)
+just run-command import_scrobbles listenbrainz database
+
+# fetch a specific range from ListenBrainz
+just run-command import_scrobbles listenbrainz database --start-datetime 2026-11-01T00:00:00Z --end-datetime 2026-11-30T23:59:59Z
 
 # submit one export to ListenBrainz
 just run-command import_scrobbles latest_scrobbles_20261128.json listenbrainz
