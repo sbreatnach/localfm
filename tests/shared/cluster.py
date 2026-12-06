@@ -69,9 +69,21 @@ class PostgresClusterManager:
     def ensure_network(self) -> None:
         """Ensure the podman network exists for test containers."""
         res = self._run_podman("network", "exists", self.config.network, check=False)
-        if res.returncode != 0:
-            logger.info("Creating Podman network '%s'", self.config.network)
-            self._run_podman("network", "create", self.config.network)
+        if res.returncode == 0:
+            return
+
+        logger.info("Creating Podman network '%s'", self.config.network)
+        res = self._run_podman("network", "create", self.config.network, check=False)
+        if res.returncode == 0:
+            return
+
+        # Another test worker may have created the network between our check and
+        # our attempt to create it. Treat that as success.
+        check = self._run_podman("network", "exists", self.config.network, check=False)
+        if check.returncode != 0:
+            raise RuntimeError(
+                f"Failed to create Podman network '{self.config.network}': {res.stderr}"
+            )
 
     def container_exists(self) -> bool:
         """Check if the postgres container exists in Podman."""
@@ -93,10 +105,29 @@ class PostgresClusterManager:
             return False
         return res.stdout.strip() == "running"
 
+    def _start_existing_container(self, timeout: float = 30.0) -> None:
+        """Start an existing stopped container, tolerating concurrent starts."""
+        start_time = time.monotonic()
+        last_error = ""
+        while time.monotonic() - start_time < timeout:
+            res = self._run_podman("start", self.config.container_name, check=False)
+            if res.returncode == 0 or self.is_container_running():
+                return
+            last_error = (res.stderr or res.stdout or "").strip()
+            time.sleep(0.2)
+
+        raise RuntimeError(
+            f"Failed to start PostgreSQL container '{self.config.container_name}': {last_error}"
+        )
+
     def start_cluster(self, timeout: float = 30.0) -> None:
         """
         Ensure the shared PostgreSQL DB cluster container is running and ready.
         Reuses existing running container if available.
+
+        This is safe to call concurrently from multiple pytest-xdist workers:
+        network and container creation is treated as idempotent, and losing a
+        race to another worker is not an error.
         """
         if self.is_container_running():
             logger.info(
@@ -113,14 +144,14 @@ class PostgresClusterManager:
                 "Starting existing stopped PostgreSQL container '%s'",
                 self.config.container_name,
             )
-            self._run_podman("start", self.config.container_name)
+            self._start_existing_container(timeout=timeout)
         else:
             logger.info(
                 "Launching new shared PostgreSQL container '%s' on port %d",
                 self.config.container_name,
                 self.config.port,
             )
-            self._run_podman(
+            res = self._run_podman(
                 "run",
                 "-d",
                 "--name",
@@ -136,7 +167,21 @@ class PostgresClusterManager:
                 "-e",
                 f"POSTGRES_DB={self.config.admin_db}",
                 self.config.image,
+                check=False,
             )
+            if res.returncode != 0:
+                # Another worker may have won the race to create the container.
+                if not self.container_exists():
+                    raise RuntimeError(
+                        f"Failed to launch PostgreSQL container "
+                        f"'{self.config.container_name}': {res.stderr}"
+                    )
+                logger.info(
+                    "PostgreSQL container '%s' was created by another worker",
+                    self.config.container_name,
+                )
+                if not self.is_container_running():
+                    self._start_existing_container(timeout=timeout)
 
         self.wait_until_ready(timeout=timeout)
 

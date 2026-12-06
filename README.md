@@ -109,12 +109,25 @@ LocalFM includes an end-to-end blackbox testing harness that tests the service e
 
 ### Running Tests
 
+The full test suite runs in parallel by default with `pytest-xdist` (`-n auto`).
+Each worker gets its own isolated test databases and blackbox service instances, while
+sharing a single PostgreSQL cluster container.
+
 ```shell
-# Run all blackbox tests
+# Run the full suite in parallel (the default)
+uv run pytest
+
+# Run only the blackbox tests in parallel
 just test-blackbox
 
-# Or run directly via pytest
+# Run directly via pytest
 uv run pytest tests/blackbox
+
+# Choose a specific number of workers
+uv run pytest -n 4
+
+# Run serially (for debugging)
+uv run pytest -n 0
 ```
 
 ### Shared Cluster Management

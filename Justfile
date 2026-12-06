@@ -25,6 +25,9 @@ lint:
     uv run isort .
     uv run ruff format .
 
+test *ARGS:
+    uv run pytest {{ARGS}}
+
 test-blackbox *ARGS:
     uv run pytest tests/blackbox {{ARGS}}
 
